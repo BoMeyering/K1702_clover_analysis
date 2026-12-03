@@ -4,7 +4,8 @@ Batch segmentation inference with a src/ssl checkpoint; every output is written 
 full resolution.
 
 The model sees the whole image resized to the training size (config images.resize), as in training and
-validation. Its logits are upsampled bilinearly to the original image size on the GPU before the argmax,
+validation. An image whose orientation (portrait / landscape) differs from the model input is
+rotated 90 deg first and its output rotated back, instead of being squashed. Its logits are upsampled bilinearly to the original image size on the GPU before the argmax,
 which gives smoother class boundaries than upsampling a low-resolution label map.
 
 Outputs under --output-dir:
@@ -163,15 +164,22 @@ class PredictDataset(Dataset):
         if bgr is None:
             return {"path": str(path), "error": "unreadable"}
         rgb = cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB)
+        # A landscape image fed to a portrait model (or vice versa) would be squashed ~2x along one
+        # axis, which training never shows; rotate it 90 deg to match and rotate the output back.
+        h, w = rgb.shape[:2]
+        H, W = self.resize
+        rotated = H != W and (h > w) != (H > W)
+        src = np.rot90(rgb) if rotated else rgb  # 90 deg counter-clockwise
         # INTER_AREA approximates training, which decoded JPEGs at reduced size before resizing
         small = cv2.resize(
-            rgb, (self.resize[1], self.resize[0]), interpolation=cv2.INTER_AREA
+            np.ascontiguousarray(src), (W, H), interpolation=cv2.INTER_AREA
         )
         x = (small.astype(np.float32) - self.means) / self.std
         return {
             "path": str(path),
             "image": torch.from_numpy(rgb),
             "input": torch.from_numpy(x.transpose(2, 0, 1).copy()),
+            "rotated": rotated,
         }
 
 
@@ -182,6 +190,7 @@ def _collate(batch):
         "paths": [b["path"] for b in ok],
         "images": [b["image"] for b in ok],
         "input": torch.stack([b["input"] for b in ok]) if ok else None,
+        "rotated": [b["rotated"] for b in ok],
     }
 
 
@@ -332,8 +341,12 @@ def run_predict(
             probs = predict_probs(
                 model, batch["input"].to(device, non_blocking=True), tta=tta, amp=amp
             )
-            for path, image, p in zip(batch["paths"], batch["images"], probs):
+            for path, image, p, rotated in zip(
+                batch["paths"], batch["images"], probs, batch["rotated"]
+            ):
                 stem = Path(path).stem
+                if rotated:  # undo the 90 deg counter-clockwise input rotation
+                    p = torch.rot90(p, k=-1, dims=(1, 2))
                 mask, out = render(
                     image.to(device, non_blocking=True), p, colors, alpha, skip, save
                 )

@@ -176,7 +176,11 @@ def train(conf):
     resize, red = tuple(conf.images.resize), conf.images.decode_reduction
     norm = get_normalize_transforms(conf.metadata.norm.means, conf.metadata.norm.std)
     geometric = get_geometric_transforms(
-        resize, scale=conf.images.crop_scale, ratio=conf.images.crop_ratio
+        resize,
+        scale=conf.images.crop_scale,
+        ratio=conf.images.crop_ratio,
+        rotate_limit=conf.images.rotate_limit,
+        rotate_p=conf.images.rotate_p,
     )
     l_ds = LabeledDataset(
         labeled,

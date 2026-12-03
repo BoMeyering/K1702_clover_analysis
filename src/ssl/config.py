@@ -53,6 +53,10 @@ class Images:
     crop_scale: list[float] = field(
         default_factory=lambda: [0.35, 1.0]
     )  # RandomResizedCrop area range
+    rotate_limit: float = (
+        0.0  # random rotation in [-limit, limit] degrees after the crop; 0 = off
+    )
+    rotate_p: float = 0.5  # probability of that rotation
 
 
 @dataclass

@@ -15,6 +15,7 @@ BoMeyering 2025
 from collections.abc import Iterable
 
 import albumentations as A
+import cv2
 from albumentations.pytorch import ToTensorV2
 
 IMAGENET_MEANS = (0.485, 0.456, 0.406)
@@ -28,16 +29,34 @@ def get_geometric_transforms(
     resize: tuple[int, int],
     scale: tuple[float, float] = (0.35, 1.0),
     ratio: tuple[float, float] = CROP_RATIO,
+    rotate_limit: float = 0.0,
+    rotate_p: float = 0.5,
 ) -> A.Compose:
-    """Shared geometry for labeled images and for both views of unlabeled images (uint8 in, uint8 out)."""
+    """Shared geometry for labeled images and for both views of unlabeled images (uint8 in, uint8 out).
+
+    rotate_limit > 0 adds a random rotation in [-limit, limit] degrees (with probability rotate_p) after the
+    crop. Corners are filled by reflection, in the image and the target alike, so no fill value can
+    disagree with the label.
+    """
+    ops = [
+        A.RandomResizedCrop(
+            size=tuple(resize), scale=tuple(scale), ratio=tuple(ratio), p=1.0
+        ),
+        A.HorizontalFlip(p=0.5),
+        A.VerticalFlip(p=0.5),
+    ]
+    if rotate_limit > 0:
+        ops.append(
+            A.Rotate(
+                limit=rotate_limit,
+                border_mode=cv2.BORDER_REFLECT_101,
+                interpolation=cv2.INTER_LINEAR,
+                mask_interpolation=cv2.INTER_NEAREST,
+                p=rotate_p,
+            )
+        )
     return A.Compose(
-        [
-            A.RandomResizedCrop(
-                size=tuple(resize), scale=tuple(scale), ratio=tuple(ratio), p=1.0
-            ),
-            A.HorizontalFlip(p=0.5),
-            A.VerticalFlip(p=0.5),
-        ],
+        ops,
         additional_targets={"target": "mask"},
     )
 

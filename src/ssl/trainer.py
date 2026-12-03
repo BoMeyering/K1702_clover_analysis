@@ -102,10 +102,12 @@ class FlexMatchSegTrainer:
 
         with open(conf.metadata.target_mapping_path) as f:
             mapping = json.load(f)
-        self.class_names = [
-            name
-            for name, _ in sorted(mapping.items(), key=lambda kv: kv[1]["class_idx"])
-        ]
+        # One name per class index; when several names share a class_idx (merged classes), the first
+        # one listed in the mapping names the class.
+        first_name = {}
+        for name, v in mapping.items():
+            first_name.setdefault(v["class_idx"], name)
+        self.class_names = [first_name[i] for i in sorted(first_name)]
         self.num_classes = conf.model.config.classes
         self.palette = np.zeros((256, 3), dtype=np.uint8)
         for v in mapping.values():

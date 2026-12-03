@@ -21,10 +21,19 @@ from pathlib import Path
 import cv2
 import numpy as np
 
+from src.utils.orientation import (
+    exif_orientation,
+    find_image,
+    orient_mask,
+    oriented_size,
+)
+
 IGNORE_INDEX = 255
 
 
-def build_target(img_dir: Path, class_map: dict) -> tuple[np.ndarray, Counter, int]:
+def build_target(
+    img_dir: Path, class_map: dict, image_path: Path
+) -> tuple[np.ndarray, Counter, int, int]:
     manifest = json.loads((img_dir / "annotations.json").read_text())
     target = np.full(
         (manifest["height"], manifest["width"]), IGNORE_INDEX, dtype=np.uint8
@@ -46,7 +55,17 @@ def build_target(img_dir: Path, class_map: dict) -> tuple[np.ndarray, Counter, i
         {int(k): int(v) for k, v in zip(*np.unique(target, return_counts=True))}
     )
     n_overlap = int((painted > 1).sum())
-    return target, counts, n_overlap
+
+    # Labelbox masks are drawn on the stored pixel buffer; cv2.imread (training, predict) applies the
+    # EXIF orientation, so the target must get the same transform to line up with the image.
+    orientation = exif_orientation(image_path)
+    target = orient_mask(target, orientation)
+    expected = oriented_size(image_path)
+    if target.shape != expected:
+        raise ValueError(
+            f"{img_dir.name}: target {target.shape} != image {expected} after EXIF orientation {orientation}"
+        )
+    return target, counts, n_overlap, orientation
 
 
 def main():
@@ -62,6 +81,12 @@ def main():
     parser.add_argument(
         "--target-mapping", type=Path, default=Path("metadata/hq_target_mapping.json")
     )
+    parser.add_argument(
+        "--image-dir",
+        type=Path,
+        default=Path("data/processed/images"),
+        help="Source images; their EXIF orientation is applied to the masks (default: %(default)s)",
+    )
     args = parser.parse_args()
 
     class_map = {
@@ -75,7 +100,9 @@ def main():
     )
     total = Counter()
     for img_dir in img_dirs:
-        target, counts, n_overlap = build_target(img_dir, class_map)
+        target, counts, n_overlap, orientation = build_target(
+            img_dir, class_map, find_image(args.image_dir, img_dir.name)
+        )
         cv2.imwrite(str(args.out_dir / f"{img_dir.name}.png"), target)
         total += counts
         warn = (
@@ -83,6 +110,8 @@ def main():
             if n_overlap
             else ""
         )
+        if orientation != 1:
+            warn += f"  (EXIF orientation {orientation} applied)"
         print(
             f"{img_dir.name}: unlabeled {100 * counts[IGNORE_INDEX] / target.size:.2f}%{warn}"
         )

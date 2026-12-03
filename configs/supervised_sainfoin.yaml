@@ -7,12 +7,14 @@ images:
   resize: [1376, 1024]
   crop_ratio: [0.6, 0.9]
   crop_scale: [0.35, 1.0]
+  rotate_limit: 30            # random +/- degrees after the crop (0 = off); same as flexmatch_sainfoin.yaml
+  rotate_p: 0.5
 
 data:
   image_dir: data/raw/sainfoin_leaves/images
   hq_target_dir: data/processed_hq/sainfoin_leaves/targets
   split_csv: null
-  holdout_ids: [TLI_E+K_923, TLI_SGF0898_002, TLI_SGF1192_003]
+  holdout_ids: [TLI_E+K_923, TLI_SGF1192_003]  # one tagged, one tagless; see flexmatch_sainfoin.yaml
   sam_diagnostics: false
   proxy:
     enabled: false
