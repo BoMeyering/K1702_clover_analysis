@@ -15,6 +15,7 @@ dependencies = [
     "polars>=1.28.1",
     "pycocotools>=2.0.8",            # backend for torchmetrics MeanAveragePrecision
     "pyyaml>=6.0.2",
+    "rich>=15.0.0",
     "scikit-learn>=1.6",             # data/train_val_split.py
     "scipy>=1.15.2",
     "segmentation-models-pytorch>=0.5.0",
@@ -23,6 +24,7 @@ dependencies = [
     "torchmetrics>=1.7.3",
     "torchvision>=0.22.0",
     "tqdm>=4.67.1",
+    "transformers>=5.25.1",
     "wandb>=0.21",
 ]
 
